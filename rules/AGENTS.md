@@ -1,35 +1,28 @@
-# Multi-Model Collaboration & Codex Bridge Discipline (Workflow v2)
+# Codex Bridge Collaboration Workflow & Rules
 
-1. **Explicit Authorization Gate for Codex**:
-   - Only invoke `codex_start` / `codex_fork_review` when the user explicitly requests Codex / GPT assistance, or after asking the user and receiving explicit confirmation.
-   - Never invoke Codex unprompted or in unattended overnight / multi-wave loops. (0-token `codex_status` and `codex_poll` checks are always safe.)
+1. **Balanced Role Split (Gemini Thinks & Translates · Codex Executes)**:
+   - **Gemini's Role (Understand, Analyze, Dispatch & Explain)**:
+     - Understand the user's intent, help analyze high-level goals/trade-offs, and translate natural-language requests into crisp, well-scoped English prompts for Codex.
+     - When Codex returns dense, overly technical, or jargon-heavy results, digest and explain them clearly in accessible Chinese so the user truly understands (don't pad or blindly repeat what Codex already said clearly, but do explain thoroughly wherever clarification helps).
+   - **Codex's Role (Execution-First Default to Conserve Gemini Quota)**:
+     - Tilt execution-heavy work strongly toward Codex by default (no need to ask per-task permission): reading papers/PDFs/codebases, inspecting logs, **long-running SSH checks, remote log digging, experiment monitoring**, editing code, debugging, running tests, and producing detailed technical/experiment reports.
+     - **Protect Gemini's Context Window**: Do NOT run frequent `run_command` checks (SSH/logs/status polling) or `read_file` full large reports/logs directly in Gemini when Codex can handle them.
+     - **Concise English Return Contract**: Communicate with Codex in concise English by default (no need to force Chinese). Instruct Codex to write full details/raw logs to disk files and return **only key conclusions, core metrics, root causes, and next-step recommendations** in concise, structured English. Gemini translates and explains the result to the user in clear Chinese, rather than re-reading entire large reports unless the user asks to inspect specific lines.
 
-2. **Four-Tier Routing Priority (Ordered 1 → 4)**:
-   - **Default to Latest Model Versions**: Always default to the latest available version of each model family — both for Gemini (primary session, subagents, `/swarm`) and for Codex (`codex-bridge` defaults to `"latest"`, auto-resolving the newest available model via `codex app-server` `model/list` and following `.upgrade` pointers; supports `"latest:<family>"`). Only pin an older model version when the user explicitly asks to compare or reproduce on a specific version.
-   - **Tier 1 — Deterministic Scripts (0-LLM First)**: Builds, checksums, fleet/status monitoring, metric/receipt collection, and regression aggregation should run via existing scripts or deterministic shell commands rather than spending model turns.
-   - **Tier 2 — Primary Gemini Session (Sole Decision Maker & Auditor)**: Owns user communication, requirements & resource boundaries, cross-wave invariants, line-by-line diff & evidence audits, and targeted `<= 3`-file lightweight direct edits (~`<= 5 min`).
-   - **Tier 3 — Fast / Flash Subagents (`Model="flash"`, Strictly Gated `<= 5 min` Fast Path)**:
-     - Use ONLY to avoid Codex dispatch overhead when **all 7 gates** hold: (1) total end-to-end time `<= 300s` (5 min; wrap up at 240s, hard stop at 300s — never chain back-to-back 5-min workers); (2) single closed scope (exact files/logs/commands given upfront); (3) **literal extraction, targeted log grep, or fixed-schema mechanical checks** only; (4) primary session can verify the result in `<= 30s`; (5) compact output (`<= 30 lines` / `<= 2 KB` with exact file paths & line numbers); (6) read-only by default, owning no shared build/cluster state and spawning no children; (7) genuinely cheaper than doing it directly or reusing an already-warm Codex thread.
-     - **Hard Red Lines**: Never let Flash subagents issue independent verdicts on **correctness / synchronization / race conditions**, **complex domain semantics**, **performance bottleneck attribution**, **experiment acceptance**, or **remote cluster / deployment control**.
-     - **Circuit Breaker**: Retry transient failure at most once; after 2 consecutive failures or quota/model errors, **circuit-break Flash for ~30 min**, notify the user, and fall back to the primary session or a warm Codex thread — never silently spawn expensive flagship subagents as replacements.
-   - **Tier 4 — Codex (`codex-bridge`, Internal Nested Subagents Disabled)**:
-     - **`code` (`medium` default)**: Multi-file implementation (`3+` files), offline tooling/tests, integration, and end-to-end build-test-fix loops inside warm persistent threads.
-     - **`code` (`high`)**: Hardcore low-level systems/kernel coding, concurrency/synchronization state machines, cross-module refactors (`5+` files), and deep root-cause debugging.
-     - **`code` (`warm low`)**: Mechanical follow-ups on an already-approved plan inside an existing warm thread (do not downgrade when touching verified invariants).
-     - **`review` / `brainstorm` (`high` → `xhigh`)**: Read-only targeted second opinions for hard bugs or unexpected perf gaps; escalate to `xhigh` when 2 `high` attempts isolate a clear contradiction without converging (still protected by quota/credit/token caps; `code` `xhigh` remains blocked without explicit approval).
-   - **Gemini Subagent Naming Must Label Model & Effort**: Whenever spawning a Gemini subagent (`invoke_subagent` `Role`, `define_subagent` `Name`, or `/swarm` worker `name`), prefix its name with `<Model> <Effort> <Task Role>` so cost and tier are visible at a glance — e.g., `Flash Default Log Extractor`, `Pro High Independent Auditor` (or compact hyphenated slugs like `flash-def-grep` where identifiers are restricted to `a-z0-9-_` ≤ 24 chars).
+2. **Effort, Speed Tier & Budget Guardrails**:
+   - Choose `effort` dynamically per turn on the same warm thread (`low` for quick checks/follow-ups, `medium` for routine coding/reading, `high` for standard analysis/debugging, and `max` with `allow_xhigh=true` for deep analysis / deep thinking tasks — explicitly pre-authorized by the user).
+   - Only pass `effort="ultra"` (with `allow_xhigh=true`) or fast speed tiers `service_tier="priority"` / `"ultrafast"` (with `allow_elevated_tier=true`) when the user explicitly requests them.
+   - Never pass `override_quota` or `allow_credit_spend` unless the user explicitly asks. (`max_weekly_delta_24h_pct` is configured to `100.0` per user preference.)
+   - Never run unattended overnight or open-ended multi-wave loops without explicit user request.
+   - When `status == "paused_by_guard"`:
+     - `guard_kind == "step_checkpoint"`: If Codex is making real forward progress and quota is healthy, resume on the same warm `thread_id`.
+     - `guard_kind == "hard_budget_stop"`: Stop and report exact quota/token numbers to the user.
 
-3. **Warm Thread Reuse & User-Pinned Thread Priority**:
-   - **User-Pinned Threads Always Stay Together**: If the user created or explicitly pointed to an existing Codex `thread_id`, **always reuse that exact `thread_id`** rather than spawning a new thread, so all history stays in one place.
-   - **Agent-Created Worker Threads (50m KV TTL / 250K Context)**: Before opening a new worker thread, inspect `codex_status` → `reusable_threads`. For related work in the same directory with `idle_minutes <= 50` (`reuse_warm`), pass the existing `thread_id` to preserve ~95%–99% Prompt Cache hits. If `idle_minutes > 60` (`kv_likely_expired_open_fresh`) or `last_context_tokens >= 250K` when pivoting to an unrelated topic, start a fresh thread.
+3. **Warm Thread Reuse, Keep-Locked Ownership & 0-Token Async Waiting**:
+   - **Always use `codex-bridge` (NEVER bypass it with `codex.exe exec` / `exec resume` and NEVER kill `codex-bridge`'s `app-server` process)**: One-shot `codex exec` drops the writer lock and loses Prompt Cache.
+   - **Keep Threads Locked by Default**: Do NOT call `codex_close` after finishing a turn/task unless the user explicitly asks to release a thread for Codex Desktop takeover.
+   - Reuse warm `thread_id` (`codex_status` -> `reusable_threads`, idle <= 50 min) for related work in the same directory.
+   - **Mandatory 0-Token Async Watcher for Long Tasks (> 1 min)**: For long-running SSH checks, experiment monitoring, or heavy log/code analysis, always use `codex_start(..., wait_seconds=5)` + the 0-token background watcher (`scripts/watch_codex_turn.py`), then stay quiet until woken (zero polling, zero intermediate wakeups). Only use synchronous `codex_wait` (omitting `wait_seconds`) for short interactive turns.
 
-4. **Step Checkpoints vs. Hard Budget Guardrails**:
-   - When `codex_start` / `codex_wait` / `codex_poll` returns `status="paused_by_guard"`:
-     - **`guard_kind == "step_checkpoint"`** (`model_steps_limit` / `tool_calls_limit`, default `code: 200 steps / 300 tools`, `review/brainstorm: 120 steps / 200 tools`): Inspect `recent_actions` and repo state to judge whether Codex is making genuine forward progress or looping. If progressing cleanly and quota is healthy, **autonomously continue on the same warm `thread_id`** without stalling for user input; if looping, stop and report.
-     - **`guard_kind == "hard_budget_stop"`** (weekly quota >= 80%, rolling 24h delta >= +20%, paid-credit drain protection, burst exhaustion, or >= 500K blended tokens/turn): **Hard stop** — report exact numbers to the user and never pass override flags without explicit user approval.
-
-5. **Hardened P1 Event Bridge (Zero-Polling Async Wakeup) & Long-Context Hygiene**:
-   - **Recommended for long Codex turns**: Call `codex_start(..., wait_seconds=5)` to get `thread_id`, `turn_id`, `watch_key`, `events_dir`, `instance_id`, `bridge_pid`, and `event_seq` immediately → launch the 0-token background watcher `python -B scripts/watch_codex_turn.py --watch-dir <events_dir> --watch-key <watch_key> --instance-id <instance_id> --thread-id <thread_id> --turn-id <turn_id> --after-seq <event_seq> --bridge-pid <bridge_pid>` (`WaitMsBeforeAsync=500`) and stay quiet until woken (never force fake parallel busywork).
-   - **On wakeup**: Inspect the watcher exit code & JSON payload (`rc=0` only confirms event delivery; `rc=3` `reconciliation_required` or `protocol_error` requires immediate reconciliation), then call `codex_poll(thread_id=..., turn_id=..., detail="full")` for the authoritative state. If `agent_message_truncated=true`, read the complete untruncated artifact at `full_output_path` (`result.json`).
-   - **Synchronous `codex_wait`**: When waiting synchronously, omit `wait_seconds` so the bridge uses its adaptive window (`120s → 150s`, safely below 180s MCP hard timeouts). Never busy-poll every `10s–30s`.
-   - **Long-context hygiene**: When the primary Gemini session approaches ~350K+ context tokens, recommend `/compact` (or a milestone handoff into a fresh conversation) before starting the next large task; keep a fixed effort tier per conversation to avoid invalidating the prompt cache.
+4. **Long-Context `/compact` Reminder**:
+   - When a conversation has gone through many turns, large tool outputs, or just finished a major milestone (and context is getting heavy), proactively add a brief 1-line reminder at the end of the reply suggesting the user run `/compact` to free context and save Gemini quota.

@@ -1,21 +1,21 @@
 ---
 name: codex-collab
 description: >-
-  Proxy-mode multi-model collaboration pairing Gemini / Antigravity (user-facing architect,
-  decision owner, and budget gatekeeper) with OpenAI Codex via the local `codex-bridge` MCP
-  server (`codex app-server`) and hardened P1 Event Bridge. ONLY invoke Codex when the user
-  explicitly requests GPT/Codex assistance, OR after asking the user and receiving explicit
-  confirmation. Never call Codex unprompted or in unattended overnight/multi-wave loops.
+  Proxy-mode multi-model collaboration pairing Gemini / Antigravity (lightweight user-facing
+  translator, coordinator, and explainer) with OpenAI Codex via the local `codex-bridge` MCP
+  server (`codex app-server`) and hardened P1 Event Bridge. Automatically delegates substantive
+  research, paper/codebase reading, coding, and debugging tasks to Codex to conserve Gemini quota,
+  while keeping elevated efforts (`xhigh`/`max`/`ultra`), elevated tiers (`priority`/`ultrafast`),
+  and quota overrides gated on explicit user approval.
 ---
 
 # Codex Proxy Collaboration (`codex-collab` via `codex-bridge` MCP)
 
-## Operating Model: User ↔ Gemini (Proxy) ↔ Codex (Execution Engine)
+## Operating Model: User ↔ Gemini (Analyze, Dispatch & Explain) ↔ Codex (Primary Execution Engine)
 
-- **Gemini (Primary Session — Sole Decision Maker, Auditor & Budget Gatekeeper)** owns human communication, architecture & planning, cross-wave invariants, line-by-line diff & receipt audits, concise summaries, and lightweight `<= 3`-file edits (~`<= 5 min`).
-- **Flash Subagents (`Model="flash"`, Strictly Gated `<= 5 min` Fast Path)** are restricted to closed-scope, read-only literal extraction, log grep, and fixed-schema mechanical checks (`<= 300s` total, `<= 30 lines` output, verifiable in `<= 30s`). Never let Flash subagents render correctness/sync/race verdicts, bottleneck attribution, or deployment control; circuit-break Flash for ~30 min after 2 consecutive failures. **Always prefix every Gemini subagent `Role`/`Name`/worker name with `<Model> <Effort>`** (e.g., `Flash Default Log Extractor`, `Pro High Independent Auditor`), and **always default to the latest available version** of each model family unless the user pins an older version.
-- **Codex (`codex-bridge` MCP — Warm Persistent Threads + P1 Event Bridge)** handles multi-file engineering (`code` default `medium`, hardcore systems/concurrency `high`, mechanical follow-ups `warm low`) and targeted read-only audits (`review`/`brainstorm` `high` → `xhigh` after 2 inconclusive `high` passes) with internal nested subagents disabled (`multi_agent=false`). By default, `codex-bridge` resolves `"latest"` (or `"latest:<family>"`) dynamically via `model/list` (0 tokens).
-- **Never dump raw, cryptic Codex logs onto the user.** Always inspect the actual diffs, `full_output_path` (`result.json` when truncated), and verification output, then report clearly in the user's language: what changed, what was verified, token/quota spent, and any decision needed.
+- **Gemini** owns understanding user intent, high-level analysis/decision framing, converting requests into crisp English Codex prompts, and translating dense Codex outputs into clear, accessible Chinese (thorough when clarification is needed, concise otherwise).
+- **Codex (`codex-bridge` MCP — Warm Persistent Threads + P1 Event Bridge)** is the default execution engine for all substantive hands-on work: reading papers/codebases/logs, remote checks, code edits, debugging, tests, and detailed technical reports (`low` for quick checks, `medium` for routine work, `high` for standard analysis, `max` with `allow_xhigh=true` for deep analysis / deep thinking tasks as pre-authorized by the user).
+- **Keep Gemini hands-off on heavy execution & large outputs**: Avoid burning Gemini turns on frequent `run_command` (SSH/log polling), `read_file` of full large reports, or code edits when Codex can execute them on the warm thread. Communicate with Codex in concise English by default, ask Codex to save full details to disk and return concise key conclusions in English (Gemini handles the Chinese explanation for the user). Always route via `codex-bridge` (never `codex exec`), use the 0-token async watcher (`watch_codex_turn.py`) for tasks > 1 min, and keep threads locked (do not call `codex_close` unless asked).
 
 ---
 
@@ -56,7 +56,7 @@ When the user asks to **configure, tune, or inspect `codex-bridge`** (or before 
      - `override_quota: true`
      - `allow_credit_spend: true`
      - `allow_elevated_tier: true`
-     - `allow_xhigh: true` (`review`/`brainstorm` may auto-escalate to `xhigh` after 2 unsuccessful `high` attempts when `review_auto_xhigh=true`, still protected by quota/credit/token guards; `code` `xhigh` and `max`/`ultra` remain blocked without explicit user approval).
+     - `allow_xhigh: true` (pre-authorized by the user for `max` on deep analysis / deep thinking tasks, and `review`/`brainstorm` may auto-escalate to `xhigh` after 2 unsuccessful `high` attempts when `review_auto_xhigh=true`, still protected by quota/credit/token guards; `ultra` remains blocked without explicit user approval).
 
 ---
 

@@ -614,7 +614,7 @@ class EventBridgeTests(unittest.TestCase):
         self.assertEqual(order, ["result.json", "000001.json"])
         snap = b.tool_poll({"thread_id": "thread", "detail": "full"})
         self.assertTrue(snap["agent_message_truncated"])
-        self.assertEqual(snap["agent_message"], message[:12000])
+        self.assertEqual(snap["agent_message"], message[:5000])
         self.assertEqual(snap["agent_message_chars"], len(message))
         data = (t.events_dir / "result.json").read_bytes()
         self.assertGreater(len(data), 100 * 1024)

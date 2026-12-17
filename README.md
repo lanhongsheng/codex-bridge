@@ -14,6 +14,16 @@
 
 ---
 
+## Customizations in This Private Edition (vs. Upstream `grandolantow/codex-bridge`)
+
+- **Windows Store `OpenAI.Codex` Auto-Discovery** (`server/codex_bridge_mcp.py`): Dynamically locates the latest `OpenAI.Codex_*` package in `C:\Program Files\WindowsApps`, preventing breakage on Microsoft Store auto-updates without hardcoding `CODEX_BRIDGE_CMD_JSON`.
+- **Extended Reasoning Effort Tiers**: Added `max` and `ultra` to `effort` enums in `codex_start` and `codex_fork_review`; pre-authorized `effort="max"` (`allow_xhigh=true`) for deep analysis/thinking tasks in `rules/AGENTS.md` and `skills/codex-collab/SKILL.md`.
+- **Tighter Gemini Context Protection**: Reduced inline preview truncation in `codex_bridge_mcp.py` (`agent_message`: `12000 → 5000` chars, `diff_preview`: `4000 → 2000` chars; full untruncated output remains saved in `result.json`).
+- **Execution-First Workflow & English Internal Contract**: Updated `rules/AGENTS.md` and `skills/codex-collab/SKILL.md` so Gemini acts as coordinator/translator (Chinese to user, concise English to Codex), Codex handles heavy execution by default (reading papers/codebases, long SSH checks, log digging, experiment monitoring, coding), threads stay locked by default (no auto `codex_close`), long tasks use the 0-token async watcher, and Gemini proactively suggests `/compact`.
+- **Default Quota Template (`config.example.json`)**: Set `max_weekly_delta_24h_pct` to `100.0` (retaining the `80%` weekly ceiling and zero silent credit spend guard).
+
+---
+
 ## Why `codex-bridge`?
 
 Pairing **Gemini** (strong long-context planning, diff auditing, and clear human communication) with **OpenAI Codex** (fast multi-file execution and self-fixing test loops) is a superpower — until naive `codex exec` wrappers silently burn through your weekly quota and paid credits overnight.

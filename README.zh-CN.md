@@ -14,6 +14,16 @@
 
 ---
 
+## 本私仓相对上游 `grandolantow/codex-bridge` 的定制优化
+
+- **Windows 商店版 `OpenAI.Codex` 自动发现**（`server/codex_bridge_mcp.py`）：动态扫描 `C:\Program Files\WindowsApps` 下最新版本的 `OpenAI.Codex_*`，彻底解决微软商店自动更新导致 `CODEX_BRIDGE_CMD_JSON` 路径失效的问题。
+- **扩展思考强度档位**：`codex_start` / `codex_fork_review` 枚举新增 `max` 与 `ultra`；在 `rules/AGENTS.md` 与 `skills/codex-collab/SKILL.md` 中预授权深度分析/深度思考任务直接使用 `effort="max"`（`allow_xhigh=true`），`ultra` 与加速档仍需显式确认。
+- **更严格的 Gemini 上下文保护**：收紧 `codex_bridge_mcp.py` 内联预览截断上限（`agent_message`：`12000 → 5000` 字符，`diff_preview`：`4000 → 2000` 字符；完整输出仍保存在 `result.json`）。
+- **执行优先分工与内部英文通信协议**：更新 `rules/AGENTS.md` 与 `skills/codex-collab/SKILL.md`，确立「Gemini 负责理解、分析、派发与中文解读；Codex 默认承担读代码/论文、长周期 SSH 检查、日志排查、实验监控、编码与测试」的分工；Gemini ↔ Codex 内部默认用精炼英文通信、只回传核心结论并将详尽报告落盘；默认常驻锁线程（不主动 `codex_close`）、长任务强制 0-Token 异步监听、长上下文主动提醒 `/compact`。
+- **默认配置模板调整**（`config.example.json`）：将 `max_weekly_delta_24h_pct` 设为 `100.0`（保留 `80%` 周额度上限与零静默扣费保护）。
+
+---
+
 ## 为什么需要 `codex-bridge`？
 
 把 **Gemini**（长上下文全局架构、Diff 逐行把关、清晰的中文沟通）和 **OpenAI Codex**（跨多文件高速编码与连续自测闭环）组合起来效率极高——但如果直接用简单的 `codex exec` 壳子调，很容易因为冷启动丢缓存、内部套娃子代理或静默转扣点数，一夜把周额度打穿。

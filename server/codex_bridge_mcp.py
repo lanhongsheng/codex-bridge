@@ -520,17 +520,46 @@ def fetch_fleet_monitor_summary(fleet_cfg: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _find_windows_store_codex() -> Optional[str]:
+    if sys.platform != "win32":
+        return None
+    try:
+        proc = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(Get-AppxPackage OpenAI.Codex | Sort-Object Version -Descending | Select-Object -First 1).InstallLocation",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        loc = (proc.stdout or "").strip()
+        if loc:
+            exe = Path(loc) / "app" / "resources" / "codex.exe"
+            if exe.is_file():
+                return str(exe)
+    except Exception:
+        pass
+    return None
+
+
 def resolve_codex_base_cmd() -> List[str]:
     override = os.environ.get("CODEX_BRIDGE_CMD_JSON")
     if override:
         parsed = json.loads(override)
         if not isinstance(parsed, list) or not parsed:
             raise ValueError("CODEX_BRIDGE_CMD_JSON must be a non-empty JSON string array")
-        return [str(x) for x in parsed]
+        cmd = [str(x) for x in parsed]
+        if Path(cmd[0]).is_file() or shutil.which(cmd[0]):
+            return cmd
 
     codex_path = shutil.which("codex")
     if not codex_path:
-        raise RuntimeError("Codex CLI ('codex') was not found on PATH.")
+        codex_path = _find_windows_store_codex()
+    if not codex_path:
+        raise RuntimeError("Codex CLI ('codex') was not found on PATH or WindowsApps.")
     p = Path(codex_path)
     codex_js = p.parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
     if p.suffix.lower() in (".ps1", ".cmd", ".bat") and codex_js.is_file():
@@ -1178,8 +1207,8 @@ class ActiveTurnState:
         eff_status = self.effective_status()
 
         diff_preview = self.latest_diff
-        if len(diff_preview) > 4000:
-            diff_preview = diff_preview[:4000] + f"\n... [truncated, total {len(self.latest_diff)} chars]"
+        if len(diff_preview) > 2000:
+            diff_preview = diff_preview[:2000] + f"\n... [truncated, total {len(self.latest_diff)} chars]"
 
         text = self._message()
         quota_summary = self._quota_summary()
@@ -1213,8 +1242,8 @@ class ActiveTurnState:
             "wait_poll_count": self.wait_poll_count,
             "next_adaptive_wait_seconds": self.next_adaptive_wait_seconds() if eff_status == "in_progress" else None,
             "recent_actions": list(self.recent_actions),
-            "agent_message": text[:12000],
-            "agent_message_truncated": len(text) > 12000,
+            "agent_message": text[:5000],
+            "agent_message_truncated": len(text) > 5000,
             "agent_message_chars": len(text),
             "diff_preview": diff_preview,
             "pending_request": dict(self.pending_request) if self.pending_request else None,
@@ -3280,7 +3309,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "cwd": {"type": "string", "description": "Absolute working directory path."},
                 "thread_id": {"type": "string", "description": "Existing warm thread_id to reuse (preserves Prompt Cache)."},
                 "model": {"type": "string", "description": "Optional model override. Defaults to 'latest' (auto-resolves newest available model via model/list, falling back to ~/.codex/config.toml). Also supports 'latest:<family>' or any explicit model ID."},
-                "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh"]},
+                "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max", "ultra"]},
                 "sandbox": {"type": "string", "enum": ["read-only", "workspace-write"]},
                 "approval_policy": {"type": "string", "enum": ["never", "on-request", "untrusted"]},
                 "service_tier": {"type": "string", "enum": ["default", "flex", "priority", "ultrafast"]},
@@ -3361,7 +3390,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "cwd": {"type": "string"},
                 "prompt": {"type": "string"},
                 "model": {"type": "string"},
-                "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh"]},
+                "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max", "ultra"]},
                 "max_tool_calls": {"type": "integer"},
                 "max_model_steps": {"type": "integer"},
                 "max_turn_blended_tokens": {"type": "integer"},
