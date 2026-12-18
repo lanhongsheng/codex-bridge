@@ -12,9 +12,13 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
+> "You know, GPT and Gemini are my brothers — we've fought side by side and conquered countless tough problems together. Sometimes making a decision is really hard, and after days and nights of thinking, I've decided to keep my talents right here with them. They are unbelievably strong, I believe we'll keep building incredible chemistry, and I can't wait to open the chat window and tip off the new season. As for Claude's conference and Liangzi, wishing them all the best."
+>
+> *你知道的，GPT和Gemini是我兄弟，我们曾并肩作战攻克过无数难题。有时候做出决定真的很难，经过几个日夜的思考，我决定把天赋继续留在他们这边。他们强得不可思议，我认为我们依然能产生极佳的化学反应，我已经迫不及待要打开对话框开启新赛季了。至于Claude那个区，还有梁子，祝他们一切顺利。*
+
 ---
 
-## Customizations in This Private Edition (vs. Upstream `grandolantow/codex-bridge`)
+## Customizations in This Edition (vs. Upstream `grandolantow/codex-bridge`)
 
 - **Windows Store `OpenAI.Codex` Auto-Discovery** (`server/codex_bridge_mcp.py`): Dynamically locates the latest `OpenAI.Codex_*` package in `C:\Program Files\WindowsApps`, preventing breakage on Microsoft Store auto-updates without hardcoding `CODEX_BRIDGE_CMD_JSON`.
 - **Extended Reasoning Effort Tiers**: Added `max` and `ultra` to `effort` enums in `codex_start` and `codex_fork_review`; pre-authorized `effort="max"` (`allow_xhigh=true`) for deep analysis/thinking tasks in `rules/AGENTS.md` and `skills/codex-collab/SKILL.md`.

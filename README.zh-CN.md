@@ -12,9 +12,11 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
+> 你知道的，GPT和Gemini是我兄弟，我们曾并肩作战攻克过无数难题。有时候做出决定真的很难，经过几个日夜的思考，我决定把天赋继续留在他们这边。他们强得不可思议，我认为我们依然能产生极佳的化学反应，我已经迫不及待要打开对话框开启新赛季了。至于Claude那个区，还有梁子，祝他们一切顺利。
+
 ---
 
-## 本私仓相对上游 `grandolantow/codex-bridge` 的定制优化
+## 本定制版相对上游 `grandolantow/codex-bridge` 的定制优化
 
 - **Windows 商店版 `OpenAI.Codex` 自动发现**（`server/codex_bridge_mcp.py`）：动态扫描 `C:\Program Files\WindowsApps` 下最新版本的 `OpenAI.Codex_*`，彻底解决微软商店自动更新导致 `CODEX_BRIDGE_CMD_JSON` 路径失效的问题。
 - **扩展思考强度档位**：`codex_start` / `codex_fork_review` 枚举新增 `max` 与 `ultra`；在 `rules/AGENTS.md` 与 `skills/codex-collab/SKILL.md` 中预授权深度分析/深度思考任务直接使用 `effort="max"`（`allow_xhigh=true`），`ultra` 与加速档仍需显式确认。
